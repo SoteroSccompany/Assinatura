@@ -1,0 +1,75 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: assinatura-mysql
+    environment:
+      MYSQL_DATABASE: assinatura
+      MYSQL_USER: assinatura
+      MYSQL_PASSWORD: assinatura-db-pass
+      MYSQL_ROOT_PASSWORD: root-pass
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot-pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: assinatura-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: assinatura-mailhog
+    ports:
+      - "8025:8025" # interface web para visualizar e-mails enviados
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    container_name: assinatura-api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: assinatura
+      DB_PASSWORD: assinatura-db-pass
+      DB_NAME: assinatura
+      REDIS_URL: redis://redis:6379
+      SESSION_SECRET: troque-este-segredo-em-producao-9f8a7b6c
+      COOKIE_SECURE: "false" # mude para "true" quando servir via HTTPS
+      APP_URL: https://5v8x8tsv-8080.brs.devtunnels.ms
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+      SMTP_FROM: "Assinatura Netexperts <no-reply@netexperts.local>"
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads_data:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: assinatura-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  uploads_data:
